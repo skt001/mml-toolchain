@@ -1,0 +1,720 @@
+################ mml2score --help ################
+usage: mml2score.py [-h] [-i FILE] [-e TEXT] [-o FILE] [--track N]
+                    [--unit auto|N] [--middle-c N] [--invert-octave]
+                    [--encode {escaped,spaces,binary}] [--loop] [--nul]
+                    [--lossy] [--usage] [--spec TOPIC]
+
+Convert monophonic MML to a one-line ASCII score.
+Write only the score to stdout (or -o); warnings, reports, and errors go to stderr.
+
+Use --spec mml and --spec score to display the MML and score notation.
+
+options:
+  -h, --help            show this help message and exit
+  -o FILE, --output FILE
+                        Output file (overwrites existing files); stdout by
+                        default
+  --track N             Track to convert (1-based) from input separated by ;.
+                        Required when input has multiple tracks.
+  --unit auto|N         Score unit. auto (default) uses the GCD of all
+                        durations and is lossless; N fixes one unit to 1/N
+                        note (inexact durations are rounded).
+  --middle-c N          MML octave number for middle C (MIDI note 60; default:
+                        4). Can shift all notes into range.
+  --invert-octave       Reverse the direction of < and >
+  --encode {escaped,spaces,binary}
+                        Score representation: escaped writes rests and control
+                        codes as \$HH (default); spaces uses literal spaces
+                        for rests; binary writes notes and controls as raw
+                        bytes (backslash note remains \$5C).
+  --loop                Append CR (\$0D) to loop to the beginning, equivalent
+                        to leading MML L
+  --nul                 Append NUL (\$00) as an explicit end marker; not added
+                        when looping
+  --lossy               Accept transformations that change note content and
+                        continue
+  --usage               Show brief usage and exit
+  --spec TOPIC          Show the specification and exit (mml: MML notation /
+                        score: score notation)
+
+Input (choose one):
+  -i FILE, --input FILE
+                        Input MML file (UTF-8); use - for stdin
+  -e TEXT, --expr TEXT  MML expression supplied on the command line
+
+Performance commands not represented in the score (t, v, q, @, etc.) are ignored and reported.
+By default, conversion stops and asks for confirmation if note content would change
+(chord reduction, out-of-range notes becoming rests, selecting one of multiple tracks,
+or ignoring L commands after the first). Use --lossy to accept and continue.
+
+Exit codes: 0=success / 1=processing failure / 2=invalid usage / 3=conversion needs user input (no score output)
+
+Examples:
+  mml2score.py -e 'l8 o4 cdef'
+  mml2score.py -i song.mml -o song.txt --encode spaces
+  mml2score.py -i song.mml --track 2 --unit 48
+
+################ score2mml --help ################
+usage: score2mml.py [-h] [-i FILE] [-e TEXT] [-o FILE] [--unit N]
+                    [--middle-c N] [--lossy] [--spec TOPIC]
+
+Convert a score string back to monophonic MML.
+Write only MML to stdout (or -o); warnings, reports, and errors go to stderr.
+
+Use --spec mml and --spec score to display the MML and score notation.
+
+options:
+  -h, --help            show this help message and exit
+  -o FILE, --output FILE
+                        Output file (overwrites existing files); stdout by
+                        default
+  --unit N              Write one unit as a 1/N whole note (default: 16)
+  --middle-c N          MML octave number for MIDI note 60 (middle C; default:
+                        4)
+  --lossy               Remove connections MML cannot represent and continue
+  --spec TOPIC          Show the specification and exit (mml: MML notation /
+                        score: score notation)
+
+Input (choose one):
+  -i FILE, --input FILE
+                        Input score file (read as bytes); use - for stdin
+  -e TEXT, --expr TEXT  Score supplied directly on the command line
+
+Scores have no intrinsic unit length. Use --unit N to write one unit as a 1/N whole note.
+Relative durations are the same for any N; only the notation changes.
+By default, conversion stops and identifies scores MML cannot represent
+(a rest connected to another event, or a loop while connection mode is active; exit code 3).
+Use --lossy to accept and remove those connections.
+
+Exit codes: 0=success / 1=processing failure / 2=invalid usage / 3=conversion needs user input (no MML output)
+
+Examples:
+  score2mml.py -e '\$02AAA\$03BC'
+  score2mml.py -i song.txt -o song.mml --unit 48
+
+################ scoreplay --help ################
+usage: scoreplay.py [-h] [-o FILE] [--vol N] [--speed PERCENT] [--max-loops N]
+                    [--max-sec S] [--usage] [--spec TOPIC] [-i FILE] [-e TEXT]
+                    [--tick N] [--gain N]
+
+Interpret a score string according to its format and play it or write it to a file (multiple tracks supported).
+
+options:
+  -h, --help            show this help message and exit
+  -o FILE, --output FILE
+                        Output file (.wav / .mp3 / .ogg; overwrites existing
+                        files); play directly by default
+  --vol N               Master volume, 0-100 (default: 100)
+  --speed PERCENT       Speed for all tracks (percent, 1-1000, default: 100).
+                        50=half speed, 200=double speed; opposite direction
+                        from --tick.
+  --max-loops N         Maximum number of CR loops (default: 3; 0 means
+                        unlimited)
+  --max-sec S           Maximum generated duration in seconds (default: 600;
+                        always enforced)
+  --usage               Show brief usage and exit
+  --spec TOPIC          Show the specification and exit (score: score
+                        notation)
+  -i FILE, --input FILE
+                        Input score file (read as bytes); use - for stdin (one
+                        track only)
+  -e TEXT, --expr TEXT  Score supplied directly on the command line
+  --tick N              Duration of one unit in 1/60-second ticks (default:
+                        30); larger is slower
+  --gain N              Track volume, 0-100 (default: 50)
+
+Use --spec score to display the score notation.
+
+Tracks:
+  For track 2 and later, append the track number to option names (-i2 -e2 --tick2 --gain2 ...).
+  --tick (unit duration) and --gain (volume) are per-track; --speed and --vol apply globally.
+  A larger --tick is slower, while a larger --speed is faster.
+
+Examples:
+  uv run scoreplay.py -e 'AAAA'                  Play directly (A four times)
+  uv run scoreplay.py -i track1.txt -i2 track2.txt
+  uv run scoreplay.py -i track1.txt --tick 16 --gain 80 -i2 track2.txt --tick2 16 --gain2 40
+  uv run scoreplay.py -i input.txt --speed 50    Play at half speed (typical: 25 50 100 150 200)
+  uv run scoreplay.py -i input.txt -o out.wav    Write a WAV file (.mp3 / .ogg also supported)
+  cat track1.txt | uv run scoreplay.py -i -      Read from stdin (one track only)
+
+Exit codes: 0=success / 1=I/O or playback failure / 2=invalid usage
+
+################ midi2mml --help ################
+usage: midi2mml.py [-h] [-c N] [-m M] [--split] [-o DIR] [--inspect] [--usage]
+                   [--spec TOPIC] [--debug] [--correct] [--grid 1/N]
+                   [--meter N/D|auto] [--triplet {merge,round}]
+                   [--percussion {exclude,include}] [--legato RATIO]
+                   [--drop-shorter 1/N] [--error-on CATS]
+                   [midi_file]
+
+Convert MIDI to per-channel monophonic MML (pitch and duration only). The default is lossless; --correct normalizes performance timing and may discard information.
+When multiple tracks (one per channel) are written to stdout, separate them with a line containing only ;.
+(Single-channel output with -c and individual files with --split do not include separators.)
+
+Run with --spec mml to display the MML notation.
+
+positional arguments:
+  midi_file             Input MIDI file (.mid)
+
+options:
+  -h, --help            show this help message and exit
+  -c N, --channel N     Channel to output (1-16; drums are channel 10)
+  -m M, --min-mml-length M
+                        Note-value denominator for one unit (power of two,
+                        1-256; default: 8). All values are lossless; only the
+                        number of ties and digits changes. Use --inspect for
+                        guidance.
+  --split               Write <input>-chNN.mml for each channel to -o DIR;
+                        print each written path to stdout.
+  -o DIR, --output DIR  Output directory for --split (created if missing;
+                        existing files are overwritten).
+  --inspect             Print diagnostics to stderr and suggested options (if
+                        needed) to stdout.
+  --usage               Show brief usage and exit
+  --spec TOPIC          Show the specification and exit (mml: MML notation)
+  --debug               Show a traceback on error
+
+Correction (requires --correct; best-effort and may discard information):
+  --correct             Enable correction: snap note onsets and durations to a
+                        beat grid and remove very short notes.
+  --grid 1/N            Grid resolution as a subdivision of a whole note (e.g.
+                        1/16); inferred from data by default.
+  --meter N/D|auto      Meter (e.g. 4/4, 6/8); auto (default) uses MIDI
+                        metadata or 4/4.
+  --triplet {merge,round}
+                        How to handle triplets; if detected without a choice,
+                        stop (exit code 3). merge=combine three notes into one
+                        (keep the first pitch); round=quantize to a binary
+                        grid (keep notes, alter rhythm).
+  --percussion {exclude,include}
+                        Exclude (default) or include the drum channel (10)
+                        when estimating the grid.
+  --legato RATIO        Connect a note to the next when duration / onset
+                        interval is at least this ratio (staccato correction;
+                        default: 0.7).
+  --drop-shorter 1/N    Remove notes shorter than 1/N of a whole note;
+                        inferred from data by default.
+  --error-on CATS       Stop if any correction of the listed categories occurs
+                        (comma-separated: drop, triplet, offgrid, meter,
+                        grid).
+
+Exit codes: 0=success / 1=processing failure / 2=invalid usage / 3=correction needs user input (no MML output)
+
+################ mml2score --spec mml ################
+MML notation used by this toolchain
+
+MML represents pitches and durations as text. It consists of one or more monophonic tracks (one note
+at a time), separated by `;`.
+
+■ 1. Common notation
+
+| Notation        | Meaning                                                       | Example        |
+|-----------------|---------------------------------------------------------------|----------------|
+| `c d e f g a b` | Notes; case-insensitive                                       | `c` `C`        |
+| `+`             | Place after a note to raise it by one semitone                | `c+`           |
+| Number          | Duration as a denominator of a whole note; any integer >= 1   | `c8` `c3`      |
+| `.`             | Dotted duration; can be repeated                              | `c4.` `c8..`   |
+| `r`             | Rest; case-insensitive and may have a duration                | `r4` `R`       |
+| `l`             | Set the default duration for following notes; requires a      | `l8` `l8.`     |
+|                 | number and can be dotted. Initial default: `l4`               |                |
+| `o`             | Set the octave for following notes; non-negative integer.     | `o5`           |
+|                 | Initial octave: `o4`                                          |                |
+| `&`             | Connect to the previous note: same pitch is a tie, different  | `c&c` `c&d`    |
+|                 | pitch is legato                                               |                |
+| `L`             | Loop from the beginning of the song; place before the first   | `L c d`        |
+|                 | note or rest                                                  |                |
+| `//`            | Comment through the end of the line                           | `c // comment` |
+| `;`             | Separate tracks                                               | `c d ; e f`    |
+
+・If a note omits its duration, the default duration is used. A dot without a duration adds a dot to
+  the default duration. With `l4`, `c.` is a dotted quarter note; with `l4.`, `c.` is double-dotted.
+・`o4c` is middle C (MIDI note 60).
+・Place `&` between notes. Whitespace or an octave command may occur between `&` and the next note (
+  `c & d`, `c&o5c`).
+・Whitespace and line breaks are ignored.
+
+■ 2. Notation accepted by mml2score
+
+`mml2score` accepts all common notation, plus the following.
+
+▼ 2.1 Additional notation
+
+| Notation | Meaning                                                            | Example          |
+|----------|--------------------------------------------------------------------|------------------|
+| `#` `-`  | After a note, `#` raises by one semitone (`+` is equivalent) and   | `c#` `b-` `c++`  |
+|          | `-` lowers by one semitone; may be repeated                        |                  |
+| `<` `>`  | Lower or raise the octave by one                                   | `<c`             |
+| `[` `]N` | Repeat the contents N times; N must be >= 1. Nesting is supported  | `[cd]2`          |
+| `/* */`  | Comment                                                            | `c /* note */ d` |
+| `'...'`  | Chord                                                              | `'ceg'4`         |
+
+Chord rules:
+
+・Place notes between `'` delimiters and put the duration after the closing delimiter.
+・Inside a chord, only notes (with `+`, `#`, or `-`), octave numbers after `o`, `<`, `>`, and
+  whitespace are allowed.
+・The chord is represented by its highest note; other notes are discarded.
+・Octave commands inside a chord affect following notes outside it (`o4 'c o5 e' c`: the final `c`
+  is in octave 5).
+・A one-note chord (`'c'4`) is equivalent to a regular note.
+
+▼ 2.2 Informational commands
+
+・`t` (tempo): `t120` means 120 quarter notes per minute. Tempo is not encoded in the score, but the
+  equivalent rate for the selected score unit is reported.
+
+▼ 2.3 Ignored commands
+
+・Lowercase `v`, `q`, `@`, `s`, `m`, or `w` followed by optional comma-separated numbers
+  (performance settings such as `v10`, `v10,20`, `@1`).
+・Ineffective `&` commands: after a rest, at the beginning, or at the end.
+・`L` after a note or rest.
+・All but the highest note in a chord.
+
+▼ 2.4 Invalid input
+
+・Any other character, such as `x`, `h`, or `!`. Uppercase `O`, `T`, `V`, `Q`, `S`, `M`, and `W` are
+  also invalid; commands are lowercase except notes `A`-`G`, rest `R`, and loop `L`.
+・Zero note or rest duration (`c0`, `r0`).
+・Missing duration after `l` (`l`, `l.`).
+・Missing or negative octave after `o` (`o`, `o-1`).
+・Missing or zero repeat count (`[cd]`, `[cd]0`).
+・Unmatched `[` or `]`.
+・Unterminated `'` or `/*`.
+・Invalid chord contents (such as `r` or a duration number), or an empty chord (`''`).
+
+■ 3. Examples
+
+  l8 o4 cdef g4 r4 c2.
+  L l16 o5 c&d&e r8 f4
+  [cd]2 e
+  o4 c d // two notes
+  e
+  o4 c > c < < c
+
+・Line 1 sets the default to eighth notes, plays `c d e f`, then a quarter-note `g`, a quarter rest,
+  and a dotted half-note `c`.
+・Line 2 loops; legato-connects sixteenth notes `c d e`, then plays an eighth rest and a
+  quarter-note `f`.
+・Line 3 repeats `c d` twice, then plays `e`.
+・Lines 4-5: comments run to the end of the line; `e` continues on the next line.
+・Line 6 plays `c` in octave 4, `c` one octave higher, then `c` two octaves lower.
+
+################ mml2score --spec score ################
+Score notation
+
+A score is a sequence of characters representing notes. Each character represents one unit of
+duration, the smallest score duration.
+
+■ 1. Common notation
+
+▼ 1.1 Representations
+
+Two representations encode the same score:
+
+・Text: printable characters (`!` through `~`) and spaces. Write control codes as `\$HH` (a
+  backslash, dollar sign, and two hexadecimal digits).
+・Binary: write control codes as their raw bytes.
+
+▼ 1.2 Character meanings
+
+| Item         | Representation                                     | Example                      |
+|--------------|----------------------------------------------------|------------------------------|
+| Note         | Character `!` through `~` (0x21-0x7E); its byte    | `<` (60, middle C), `A` (65) |
+|              | value is the MIDI note number (60 is middle C)     |                              |
+| Rest         | Space (0x20)                                       |                              |
+| Control code | 0x00-0x1F and 0x7F-0xFF; in text, write as `\$HH`  | `\$0D`                       |
+
+▼ 1.3 Control codes
+
+Control codes are not normally visible or convenient to enter as text.
+
+| Text form    | Name     | Meaning                                         |
+|--------------|----------|-------------------------------------------------|
+| `\$00`       | NUL      | Stop here                                       |
+| `\$0D`       | CR       | Return to the beginning (loop)                  |
+| `\$02`       | STX      | Begin a connection                              |
+| `\$03`       | ETX      | End a connection                                |
+| Other values | Reserved | Ignore and continue, including values 0x80-0xFF |
+
+▼ 1.4 Connections (ties and legato)
+
+A tie joins notes of the same pitch into one longer note. Legato smoothly connects notes of
+different pitches.
+
+Between `\$02` (STX) and `\$03` (ETX), each note connects to the previous note.
+
+・A space (rest) can also be connected.
+・Connection starts with the note after STX; it does not connect to a note before STX.
+
+▼ 1.5 Special handling of `\`
+
+Backslash is special as the start of a `\$HH` escape.
+
+・It is interpreted as `\$HH` only when followed by `$` and two hexadecimal digits. Hex digits are
+  case-insensitive (`\$0D` and `\$0d` are equivalent).
+・The note represented by backslash (0x5C) must be written as `\$5C` in either representation.
+・A backslash that does not begin a valid escape is ignored, and parsing continues with the next
+  character.
+・Other notes can also be written as `\$HH`; `A` and `\$41` are equivalent.
+
+▼ 1.6 Loops and end of score
+
+・CR returns to the beginning. If a connection is active, it remains active across the loop,
+  connecting the first note of the next iteration to the previous note. Put ETX before CR to end the
+  connection.
+・Playback ends at NUL or at the end of the score.
+
+▼ 1.7 Not specified by the score
+
+The score does not define the duration of a unit, tempo, note frequencies, instrument sounds, or how
+legato transitions sound.
+
+■ 2. Score output by mml2score
+
+・Consecutive notes of the same pitch (ties) or notes joined by `&` are enclosed by STX and ETX. A
+  single-unit note is not enclosed. Rests remain outside connections.
+・MML `L` (loop) becomes a trailing CR. `--nul` adds a trailing NUL when not looping.
+・Choose an output representation with `--encode`.
+
+| `--encode`          | Representation | Rest   | Control codes | Backslash note |
+|---------------------|----------------|--------|---------------|----------------|
+| `escaped` (default) | Text           | `\$20` | `\$HH`        | `\$5C`         |
+| `spaces`            | Text           | Space  | `\$HH`        | `\$5C`         |
+| `binary`            | Binary         | Space  | Raw byte      | `\$5C`         |
+
+・A newline is added only when writing to a terminal, to keep the next prompt on a separate line.
+  Files and pipes do not receive a trailing newline.
+
+Example (`escaped`):
+
+| MML                    | Score                                  |
+|------------------------|----------------------------------------|
+| `l8 o4 cdef g4 r4 c2.` | `<>@A\$02CC\$03\$20\$20\$02<<<<<<\$03` |
+
+`c d e f` map to `<` `>` `@` `A`; `g4` (2 units) becomes `\$02CC\$03`; `r4` becomes `\$20\$20`; and
+`c2.` (6 units) becomes `\$02<<<<<<\$03`.
+
+■ 3. Examples
+
+Text scores:
+
+| Score         | Meaning                                                                          |
+|---------------|----------------------------------------------------------------------------------|
+| `AAA`         | Play `A` three times                                                             |
+| `\$02AAA\$03` | Play `A` once for three units                                                    |
+| `\$02ABC\$03` | Play `A`; connect `B` and `C` to the preceding note                              |
+| `\$02A B\$03` | Play `A`, then connect a rest and `B`                                            |
+| `A\$02A\$0D`  | Play the first `A`, then begin a connection with the next `A`; on subsequent     |
+|               | loops, each `A` connects to the preceding note                                   |
+
+################ score2mml --spec mml ################
+MML notation used by this toolchain
+
+MML represents pitches and durations as text. It consists of one or more monophonic tracks (one note
+at a time), separated by `;`.
+
+■ 1. Common notation
+
+| Notation        | Meaning                                                       | Example        |
+|-----------------|---------------------------------------------------------------|----------------|
+| `c d e f g a b` | Notes; case-insensitive                                       | `c` `C`        |
+| `+`             | Place after a note to raise it by one semitone                | `c+`           |
+| Number          | Duration as a denominator of a whole note; any integer >= 1   | `c8` `c3`      |
+| `.`             | Dotted duration; can be repeated                              | `c4.` `c8..`   |
+| `r`             | Rest; case-insensitive and may have a duration                | `r4` `R`       |
+| `l`             | Set the default duration for following notes; requires a      | `l8` `l8.`     |
+|                 | number and can be dotted. Initial default: `l4`               |                |
+| `o`             | Set the octave for following notes; non-negative integer.     | `o5`           |
+|                 | Initial octave: `o4`                                          |                |
+| `&`             | Connect to the previous note: same pitch is a tie, different  | `c&c` `c&d`    |
+|                 | pitch is legato                                               |                |
+| `L`             | Loop from the beginning of the song; place before the first   | `L c d`        |
+|                 | note or rest                                                  |                |
+| `//`            | Comment through the end of the line                           | `c // comment` |
+| `;`             | Separate tracks                                               | `c d ; e f`    |
+
+・If a note omits its duration, the default duration is used. A dot without a duration adds a dot to
+  the default duration. With `l4`, `c.` is a dotted quarter note; with `l4.`, `c.` is double-dotted.
+・`o4c` is middle C (MIDI note 60).
+・Place `&` between notes. Whitespace or an octave command may occur between `&` and the next note (
+  `c & d`, `c&o5c`).
+・Whitespace and line breaks are ignored.
+
+■ 2. Notation produced by score2mml
+
+The output uses the common notation as follows:
+
+・The most common duration is set at the beginning with `l` (for example, `l16`). It is omitted when
+  it is `l4`; notes matching the default omit their duration.
+・Looping scores start with `L`.
+・Dotted durations are used (for example, `f8.`); other durations are split and tied (for example,
+  `f&f16`).
+・`o` is emitted only when the octave changes.
+・Sharps use `+`.
+・`;` and comments are not emitted.
+
+| Score           | MML output     |
+|-----------------|----------------|
+| `\$02AAA\$03BC` | `l16 f8. f+ g` |
+| `\$02ABC\$03`   | `l16 f&f+&g`   |
+| `A\$0D`         | `L l16 f`      |
+
+See the score specification for the score notation.
+
+################ score2mml --spec score ################
+Score notation
+
+A score is a sequence of characters representing notes. Each character represents one unit of
+duration, the smallest score duration.
+
+■ 1. Common notation
+
+▼ 1.1 Representations
+
+Two representations encode the same score:
+
+・Text: printable characters (`!` through `~`) and spaces. Write control codes as `\$HH` (a
+  backslash, dollar sign, and two hexadecimal digits).
+・Binary: write control codes as their raw bytes.
+
+▼ 1.2 Character meanings
+
+| Item         | Representation                                     | Example                      |
+|--------------|----------------------------------------------------|------------------------------|
+| Note         | Character `!` through `~` (0x21-0x7E); its byte    | `<` (60, middle C), `A` (65) |
+|              | value is the MIDI note number (60 is middle C)     |                              |
+| Rest         | Space (0x20)                                       |                              |
+| Control code | 0x00-0x1F and 0x7F-0xFF; in text, write as `\$HH`  | `\$0D`                       |
+
+▼ 1.3 Control codes
+
+Control codes are not normally visible or convenient to enter as text.
+
+| Text form    | Name     | Meaning                                         |
+|--------------|----------|-------------------------------------------------|
+| `\$00`       | NUL      | Stop here                                       |
+| `\$0D`       | CR       | Return to the beginning (loop)                  |
+| `\$02`       | STX      | Begin a connection                              |
+| `\$03`       | ETX      | End a connection                                |
+| Other values | Reserved | Ignore and continue, including values 0x80-0xFF |
+
+▼ 1.4 Connections (ties and legato)
+
+A tie joins notes of the same pitch into one longer note. Legato smoothly connects notes of
+different pitches.
+
+Between `\$02` (STX) and `\$03` (ETX), each note connects to the previous note.
+
+・A space (rest) can also be connected.
+・Connection starts with the note after STX; it does not connect to a note before STX.
+
+▼ 1.5 Special handling of `\`
+
+Backslash is special as the start of a `\$HH` escape.
+
+・It is interpreted as `\$HH` only when followed by `$` and two hexadecimal digits. Hex digits are
+  case-insensitive (`\$0D` and `\$0d` are equivalent).
+・The note represented by backslash (0x5C) must be written as `\$5C` in either representation.
+・A backslash that does not begin a valid escape is ignored, and parsing continues with the next
+  character.
+・Other notes can also be written as `\$HH`; `A` and `\$41` are equivalent.
+
+▼ 1.6 Loops and end of score
+
+・CR returns to the beginning. If a connection is active, it remains active across the loop,
+  connecting the first note of the next iteration to the previous note. Put ETX before CR to end the
+  connection.
+・Playback ends at NUL or at the end of the score.
+
+▼ 1.7 Not specified by the score
+
+The score does not define the duration of a unit, tempo, note frequencies, instrument sounds, or how
+legato transitions sound.
+
+■ 2. Score input accepted by score2mml and scoreplay
+
+・Provide a score as a file (`-i FILE`), standard input (`-i -`), or a command-line expression (
+  `-e TEXT`). Text and binary representations are both supported.
+・The following are ignored:
+  ・A backslash that does not form a `\$HH` escape.
+  ・Reserved control codes.
+  ・Data after NUL.
+  ・Data after CR.
+・Every byte is either ignored or interpreted as a note, rest, or control code; malformed bytes do
+  not cause an error.
+
+■ 3. Examples
+
+Text scores:
+
+| Score         | Meaning                                                                          |
+|---------------|----------------------------------------------------------------------------------|
+| `AAA`         | Play `A` three times                                                             |
+| `\$02AAA\$03` | Play `A` once for three units                                                    |
+| `\$02ABC\$03` | Play `A`; connect `B` and `C` to the preceding note                              |
+| `\$02A B\$03` | Play `A`, then connect a rest and `B`                                            |
+| `A\$02A\$0D`  | Play the first `A`, then begin a connection with the next `A`; on subsequent     |
+|               | loops, each `A` connects to the preceding note                                   |
+
+################ scoreplay --spec score ################
+Score notation
+
+A score is a sequence of characters representing notes. Each character represents one unit of
+duration, the smallest score duration.
+
+■ 1. Common notation
+
+▼ 1.1 Representations
+
+Two representations encode the same score:
+
+・Text: printable characters (`!` through `~`) and spaces. Write control codes as `\$HH` (a
+  backslash, dollar sign, and two hexadecimal digits).
+・Binary: write control codes as their raw bytes.
+
+▼ 1.2 Character meanings
+
+| Item         | Representation                                     | Example                      |
+|--------------|----------------------------------------------------|------------------------------|
+| Note         | Character `!` through `~` (0x21-0x7E); its byte    | `<` (60, middle C), `A` (65) |
+|              | value is the MIDI note number (60 is middle C)     |                              |
+| Rest         | Space (0x20)                                       |                              |
+| Control code | 0x00-0x1F and 0x7F-0xFF; in text, write as `\$HH`  | `\$0D`                       |
+
+▼ 1.3 Control codes
+
+Control codes are not normally visible or convenient to enter as text.
+
+| Text form    | Name     | Meaning                                         |
+|--------------|----------|-------------------------------------------------|
+| `\$00`       | NUL      | Stop here                                       |
+| `\$0D`       | CR       | Return to the beginning (loop)                  |
+| `\$02`       | STX      | Begin a connection                              |
+| `\$03`       | ETX      | End a connection                                |
+| Other values | Reserved | Ignore and continue, including values 0x80-0xFF |
+
+▼ 1.4 Connections (ties and legato)
+
+A tie joins notes of the same pitch into one longer note. Legato smoothly connects notes of
+different pitches.
+
+Between `\$02` (STX) and `\$03` (ETX), each note connects to the previous note.
+
+・A space (rest) can also be connected.
+・Connection starts with the note after STX; it does not connect to a note before STX.
+
+▼ 1.5 Special handling of `\`
+
+Backslash is special as the start of a `\$HH` escape.
+
+・It is interpreted as `\$HH` only when followed by `$` and two hexadecimal digits. Hex digits are
+  case-insensitive (`\$0D` and `\$0d` are equivalent).
+・The note represented by backslash (0x5C) must be written as `\$5C` in either representation.
+・A backslash that does not begin a valid escape is ignored, and parsing continues with the next
+  character.
+・Other notes can also be written as `\$HH`; `A` and `\$41` are equivalent.
+
+▼ 1.6 Loops and end of score
+
+・CR returns to the beginning. If a connection is active, it remains active across the loop,
+  connecting the first note of the next iteration to the previous note. Put ETX before CR to end the
+  connection.
+・Playback ends at NUL or at the end of the score.
+
+▼ 1.7 Not specified by the score
+
+The score does not define the duration of a unit, tempo, note frequencies, instrument sounds, or how
+legato transitions sound.
+
+■ 2. Score input accepted by score2mml and scoreplay
+
+・Provide a score as a file (`-i FILE`), standard input (`-i -`), or a command-line expression (
+  `-e TEXT`). Text and binary representations are both supported.
+・The following are ignored:
+  ・A backslash that does not form a `\$HH` escape.
+  ・Reserved control codes.
+  ・Data after NUL.
+  ・Data after CR.
+・Every byte is either ignored or interpreted as a note, rest, or control code; malformed bytes do
+  not cause an error.
+
+▼ 2.1 scoreplay input
+
+・Multiple tracks (one score per input) can play simultaneously. Number tracks with `-i`, `-i2`,
+  `-i3`, ... or `-e`, `-e2`, `-e3`, .... Standard input can be used for only one track.
+・CR loops are limited by `--max-loops` and `--max-sec`.
+・Playback options set the unit duration (`--tick`), speed (`--speed`), and volume (`--gain` per
+  track, `--vol` overall).
+
+■ 3. Examples
+
+Text scores:
+
+| Score         | Meaning                                                                          |
+|---------------|----------------------------------------------------------------------------------|
+| `AAA`         | Play `A` three times                                                             |
+| `\$02AAA\$03` | Play `A` once for three units                                                    |
+| `\$02ABC\$03` | Play `A`; connect `B` and `C` to the preceding note                              |
+| `\$02A B\$03` | Play `A`, then connect a rest and `B`                                            |
+| `A\$02A\$0D`  | Play the first `A`, then begin a connection with the next `A`; on subsequent     |
+|               | loops, each `A` connects to the preceding note                                   |
+
+################ midi2mml --spec mml ################
+MML notation used by this toolchain
+
+MML represents pitches and durations as text. It consists of one or more monophonic tracks (one note
+at a time), separated by `;`.
+
+■ 1. Common notation
+
+| Notation        | Meaning                                                       | Example        |
+|-----------------|---------------------------------------------------------------|----------------|
+| `c d e f g a b` | Notes; case-insensitive                                       | `c` `C`        |
+| `+`             | Place after a note to raise it by one semitone                | `c+`           |
+| Number          | Duration as a denominator of a whole note; any integer >= 1   | `c8` `c3`      |
+| `.`             | Dotted duration; can be repeated                              | `c4.` `c8..`   |
+| `r`             | Rest; case-insensitive and may have a duration                | `r4` `R`       |
+| `l`             | Set the default duration for following notes; requires a      | `l8` `l8.`     |
+|                 | number and can be dotted. Initial default: `l4`               |                |
+| `o`             | Set the octave for following notes; non-negative integer.     | `o5`           |
+|                 | Initial octave: `o4`                                          |                |
+| `&`             | Connect to the previous note: same pitch is a tie, different  | `c&c` `c&d`    |
+|                 | pitch is legato                                               |                |
+| `L`             | Loop from the beginning of the song; place before the first   | `L c d`        |
+|                 | note or rest                                                  |                |
+| `//`            | Comment through the end of the line                           | `c // comment` |
+| `;`             | Separate tracks                                               | `c d ; e f`    |
+
+・If a note omits its duration, the default duration is used. A dot without a duration adds a dot to
+  the default duration. With `l4`, `c.` is a dotted quarter note; with `l4.`, `c.` is double-dotted.
+・`o4c` is middle C (MIDI note 60).
+・Place `&` between notes. Whitespace or an octave command may occur between `&` and the next note (
+  `c & d`, `c&o5c`).
+・Whitespace and line breaks are ignored.
+
+■ 2. Notation produced by midi2mml
+
+The output uses the common notation as follows:
+
+・One track is produced for each MIDI channel.
+・Sharps use `+` (for example, `c+`).
+・Every note has an explicit octave (for example, `o4c8`).
+・Durations are powers of two from 1 through 256; dotted notes are not used. Other durations are
+  split and tied (for example, `o4c4&o4c8`).
+・`l` and `L` are not emitted.
+・A MIDI analysis header and channel headings are emitted as `//` comments.
+・Multiple tracks are separated by a line containing only `;`.
+・Rests are appended so that all tracks have the same total length.
+
+Example (header omitted):
+
+  // --- Channel 1 (Output Length: 2400 ticks) ---
+  r8 o4c4&o4c8 o4d8
+  ;
+
+  // --- Channel 2 (Output Length: 2400 ticks) ---
+  o4e8 r2
+
+Ticks are MIDI time units.
