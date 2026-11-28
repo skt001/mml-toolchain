@@ -81,6 +81,8 @@ def parse_doc(text):
                 doc["sections"].append(sec)
                 target = sec["body"]
             else:
+                if not doc["sections"]:
+                    raise SystemExit(f"build_spec: level-3 heading before any level-2 heading: {title!r}")
                 sub = {"title": title, "body": []}
                 doc["sections"][-1]["subs"].append(sub)
                 target = sub["body"]
@@ -92,7 +94,9 @@ def parse_doc(text):
 def select(doc, spec):
     out = []
     for title, excl in spec:
-        sec = next(s for s in doc["sections"] if s["title"] == title)
+        sec = next((s for s in doc["sections"] if s["title"] == title), None)
+        if sec is None:
+            raise SystemExit(f"build_spec: section not found: {title!r}")
         out.append({"title": sec["title"], "body": sec["body"], "subs": [s for s in sec["subs"] if s["title"] not in excl]})
     return out
 
@@ -250,10 +254,10 @@ def check():
             print(f"FAIL {tool}: generated block is missing")
             bad += 1
             continue
-        ns = {}
-        exec(m.group(0).split("\n", 1)[1].rsplit(END, 1)[0], ns)
+        tree = ast.parse(m.group(0).split("\n", 1)[1].rsplit(END, 1)[0])
+        assign = next(n for n in tree.body if isinstance(n, ast.Assign))
         want = build(tool)
-        same = ns["SPEC_TEXTS"] == want
+        same = ast.literal_eval(assign.value) == want
         print(("OK " if same else "FAIL ") + f"{tool}: {sorted(want)}")
         bad += 0 if same else 1
     return bad

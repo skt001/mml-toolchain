@@ -514,6 +514,9 @@ class Scanner:
         return out
 
 
+MAX_EXPANDED_TOKENS = 1_000_000
+
+
 def expand(tokens: list[Token]) -> list[Token]:
     """Expand [ ... ]N at the token stage so state changes are repeated too."""
     stack: list[list[Token]] = [[]]
@@ -527,6 +530,8 @@ def expand(tokens: list[Token]) -> list[Token]:
                 raise MmlError("']' has no matching '['.", t.pos)
             body = stack.pop()
             opens.pop()
+            if len(stack[-1]) + len(body) * t.v > MAX_EXPANDED_TOKENS:  # type: ignore[operator]
+                raise MmlError(f"Repeat expansion exceeds {MAX_EXPANDED_TOKENS} tokens.", t.pos)
             stack[-1].extend(body * t.v)  # type: ignore[operator]
         else:
             stack[-1].append(t)
