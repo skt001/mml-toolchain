@@ -376,7 +376,15 @@ def _normalize_channel(
                 groups.append((None, [it]))
         merged: List[dict] = []
         for beat, grp in groups:
-            if beat is None or len(grp) == 1:
+            if beat is None:
+                merged.extend(grp)
+                continue
+            subdivisions = {round(it["s"] / third) % 3 for it in grp}
+            if len(grp) != 3 or subdivisions != {0, 1, 2}:
+                log.add(
+                    "triplet", ch, grp[0]["s"],
+                    f"Did not merge incomplete triplet group ({len(grp)} notes); notes were preserved.",
+                )
                 merged.extend(grp)
                 continue
             merged.append(dict(s=grp[0]["s"], e=max(x["e"] for x in grp), p=grp[0]["p"], v=grp[0]["v"]))

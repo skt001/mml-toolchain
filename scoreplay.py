@@ -19,6 +19,7 @@ Multiple tracks can be played and mixed simultaneously. Append a track number to
 Exit codes: 0=success / 1=I/O or playback failure / 2=invalid usage.
 """
 import argparse
+import math
 import os
 import re
 import sys
@@ -360,8 +361,8 @@ def parse_args(argv):
             p.error(f"Track {idx} has no input; specify -i{suffix} or -e{suffix}.")
         if inp is not None and expr is not None:
             p.error(f"Track {idx} has both file input (-i{suffix}) and score expression (-e{suffix}).")
-        if not tick > 0:
-            p.error(f"--tick{suffix} for track {idx} must be greater than 0.")
+        if not math.isfinite(tick) or tick <= 0:
+            p.error(f"--tick{suffix} for track {idx} must be a finite number greater than 0.")
         if not 0 <= gain <= 100:
             p.error(f"--gain{suffix} for track {idx} must be between 0 and 100.")
         tracks.append({"id": idx, "input": inp, "expr": expr, "tick": tick, "gain": gain})
@@ -374,8 +375,14 @@ def parse_args(argv):
         p.error("--vol must be between 0 and 100.")
     if not 1 <= args.speed <= 1000:
         p.error("--speed must be between 1 and 1000.")
-    if args.max_loops < 0 or not args.max_sec > 0:
-        p.error("--max-loops must be non-negative and --max-sec must be greater than 0.")
+    if args.max_loops < 0 or not math.isfinite(args.max_sec) or args.max_sec <= 0:
+        p.error("--max-loops must be non-negative and --max-sec must be a finite number greater than 0.")
+    for track in tracks:
+        unit_sec = track["tick"] * TICK_SEC * 100.0 / args.speed
+        if not math.isfinite(unit_sec) or unit_sec <= 0:
+            p.error(f"--tick for track {track['id']} results in an invalid unit duration.")
+        if not math.isfinite(args.max_sec / unit_sec):
+            p.error(f"--max-sec is too large relative to --tick for track {track['id']}.")
     if args.output and os.path.splitext(args.output)[1].lower() not in FORMATS:
         p.error("The -o extension must be .wav, .mp3, or .ogg.")
     return args, tracks
